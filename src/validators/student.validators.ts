@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+export const createStudentSchema = z.object({
+  admissionNumber: z.string().min(1),
+  admissionDate: z.string().min(1),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  dateOfBirth: z.string().nullish(),
+  gender: z.enum(["male", "female", "other"]).nullish(),
+  email: z.string().email(),
+  phone: z.string().nullish(),
+  bloodGroup: z.string().nullish(),
+  classId: z.string().uuid(),
+  section: z.string().optional().default(""),
+  rollNumber: z.string().optional().default(""),
+  fatherName: z.string().nullish(),
+  fatherOccupation: z.string().nullish(),
+  fatherPhone: z.string().nullish(),
+  motherName: z.string().nullish(),
+  motherOccupation: z.string().nullish(),
+  motherPhone: z.string().nullish(),
+  guardianName: z.string().nullish(),
+  guardianRelation: z.string().nullish(),
+  guardianPhone: z.string().nullish(),
+  medicalConditions: z.string().nullish(),
+  allergies: z.string().nullish(),
+  emergencyContactName: z.string().nullish(),
+  emergencyContactPhone: z.string().nullish(),
+  transportMode: z.string().nullish(),
+  busRoute: z.string().nullish(),
+  address: z.string().nullish(),
+  status: z.enum(["active", "inactive", "suspended", "graduated"]).optional().default("active"),
+});
+
+export const updateStudentSchema = createStudentSchema.partial();
