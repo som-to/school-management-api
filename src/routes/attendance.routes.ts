@@ -1,10 +1,11 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/auth.js";
+import { authenticate, requireRole } from "../middleware/auth.js";
 import * as attendanceController from "../controllers/attendance.controller.js";
 
 const router = Router();
 
 router.use(authenticate);
+router.use(requireRole("admin", "teacher"));
 
 router.post("/bulk", attendanceController.bulkMark);
 router.post("/", attendanceController.markSingle);

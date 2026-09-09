@@ -1,10 +1,11 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/auth.js";
+import { authenticate, requireRole } from "../middleware/auth.js";
 import * as studentController from "../controllers/student.controller.js";
 
 const router = Router();
 
 router.use(authenticate);
+router.use(requireRole("admin", "teacher"));
 
 router.get("/statistics", studentController.statistics);
 router.get("/class/:classId", studentController.byClass);
