@@ -5,6 +5,7 @@ import { exams, grades, students, subjects, users } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess, buildPaginationMeta } from "../utils/apiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
+import { assertCanViewStudent } from "../utils/studentAccess.js";
 import { parseListQuery } from "../utils/pagination.js";
 import { toGradeDto } from "../utils/mappers.js";
 import { createGradeSchema, updateGradeSchema } from "../validators/grade.validators.js";
@@ -135,6 +136,7 @@ export const add = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const studentGrades = asyncHandler(async (req: Request, res: Response) => {
+  await assertCanViewStudent(req.user!, req.params.studentId);
   const { page, limit, offset } = parseListQuery(req);
   const where = eq(grades.studentId, req.params.studentId);
 
@@ -189,6 +191,7 @@ export const examGrades = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const gpa = asyncHandler(async (req: Request, res: Response) => {
+  await assertCanViewStudent(req.user!, req.params.studentId);
   const [row] = await db
     .select({
       gpa: sql<number>`coalesce(avg(${grades.gradePoint}), 0)::float`,

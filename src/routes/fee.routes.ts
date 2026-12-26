@@ -7,12 +7,14 @@ const router = Router();
 router.use(authenticate);
 router.use(requireRole("admin", "student", "parent"));
 
-router.get("/overdue", feeController.overdue);
-router.get("/summary", feeController.summary);
+const adminOnly = requireRole("admin");
+
+router.get("/overdue", adminOnly, feeController.overdue);
+router.get("/summary", adminOnly, feeController.summary);
 router.get("/student/:studentId", feeController.studentFees);
 router.get("/", feeController.list);
 router.get("/:id", feeController.get);
-router.post("/", feeController.create);
-router.post("/:feeId/pay", feeController.recordPayment);
+router.post("/", adminOnly, feeController.create);
+router.post("/:feeId/pay", adminOnly, feeController.recordPayment);
 
 export default router;

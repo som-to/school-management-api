@@ -6,6 +6,7 @@ import { classes, fees, students, users } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess, buildPaginationMeta } from "../utils/apiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
+import { assertCanViewStudent, findOwnStudentId } from "../utils/studentAccess.js";
 import { parseListQuery } from "../utils/pagination.js";
 import { toFeeDto } from "../utils/mappers.js";
 import { createFeeSchema, recordPaymentSchema } from "../validators/fee.validators.js";
@@ -32,6 +33,11 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
   const clauses = [];
   if (status) clauses.push(eq(fees.status, status));
   if (classId) clauses.push(eq(fees.classId, classId));
+  if (req.user!.role !== "admin") {
+    const ownStudentId = await findOwnStudentId(req.user!.sub);
+    if (!ownStudentId) return sendSuccess(res, [], { meta: buildPaginationMeta(page, limit, 0) });
+    clauses.push(eq(fees.studentId, ownStudentId));
+  }
   const where = clauses.length ? and(...clauses) : undefined;
 
   const [rows, [{ count }]] = await Promise.all([
@@ -45,6 +51,10 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
 export const get = asyncHandler(async (req: Request, res: Response) => {
   const [row] = await feeSelect().where(eq(fees.id, req.params.id)).limit(1);
   if (!row) throw ApiError.notFound("Fee not found");
+  // Same answer as a missing fee, so the reply doesn't reveal that it exists.
+  if (req.user!.role !== "admin" && row.fee.studentId !== (await findOwnStudentId(req.user!.sub))) {
+    throw ApiError.notFound("Fee not found");
+  }
   return sendSuccess(res, toDto(row));
 });
 
@@ -121,6 +131,7 @@ export const recordPayment = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const studentFees = asyncHandler(async (req: Request, res: Response) => {
+  await assertCanViewStudent(req.user!, req.params.studentId);
   const { page, limit, offset } = parseListQuery(req);
   const where = eq(fees.studentId, req.params.studentId);
 
