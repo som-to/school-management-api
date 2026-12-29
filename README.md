@@ -1,5 +1,7 @@
 # SchoolSync API
 
+[![Tests](https://github.com/som-to/school-management-api/actions/workflows/tests.yml/badge.svg)](https://github.com/som-to/school-management-api/actions/workflows/tests.yml)
+
 The back end of SchoolSync, a school management system. It is a REST API for student records, teachers, classes, attendance, grades, fees and announcements, with separate permissions for admins, teachers, students and parents.
 
 The web app that uses it is in [school-management-system](https://github.com/som-to/school-management-system). There is more about the project, with screenshots, on [my portfolio](https://somtochukwu-portfolio-zeta.vercel.app/work/schoolsync.html).
@@ -64,6 +66,14 @@ You need Node.js 20 or newer and a PostgreSQL database that accepts SSL connecti
 | `BREVO_API_KEY` | No | Sends email through Brevo. Without it, emails are skipped |
 
 The rest are in [`.env.example`](.env.example).
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests send real requests to the API, using a PostgreSQL database that runs in memory, so they need no database or `.env` file. They cover role permissions on every protected route, accounts and tokens, and each area from students to announcements. GitHub Actions runs them on every pull request.
 
 ## Endpoints
 
