@@ -1,4 +1,7 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { db } from "../src/config/db.js";
+import { users } from "../src/models/schema.js";
 import { PASSWORD, anyone, as, createAnnouncement, createClass, createUser } from "./helpers/factories.js";
 
 const PERSON = { firstName: "Bola", lastName: "Ade", email: "bola@example.com" };
@@ -13,10 +16,10 @@ async function addPerson(kind: "students" | "teachers") {
   const { id, userId } = (await admin.post(`/${kind}`, { ...PERSON, ...details })).body.data;
 
   await anyone.post("/auth/forgot-password", { email: PERSON.email });
-  await anyone.post("/auth/reset-password", { token: await resetToken(userId), password: PASSWORD });
+  await anyone.post("/auth/reset-password", { token: (await account(userId)).passwordResetToken, password: PASSWORD });
   const { refreshToken } = (await logIn()).body.data;
 
-  const self = as({ id: userId, role: kind === "students" ? "student" : "teacher" });
+  const self = as(await account(userId));
   return {
     admin,
     userId,
@@ -28,11 +31,7 @@ async function addPerson(kind: "students" | "teachers") {
 
 const logIn = () => anyone.post("/auth/login", { email: PERSON.email, password: PASSWORD });
 
-async function resetToken(userId: string) {
-  const { db } = await import("../src/config/db.js");
-  const user = await db.query.users.findFirst({ where: (users, { eq }) => eq(users.id, userId) });
-  return user!.passwordResetToken!;
-}
+const account = async (id: string) => (await db.select().from(users).where(eq(users.id, id)))[0];
 
 describe.each(["students", "teachers"] as const)("logins of %s", (kind) => {
   it.each(["suspended", "inactive"])("shuts out someone made %s, until they are active again", async (status) => {

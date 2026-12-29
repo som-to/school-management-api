@@ -64,7 +64,7 @@ const ROUTES: [Method, string, Role[]][] = [
 ];
 
 describe("who can use each route", () => {
-  let users: Record<Role, { id: string; role: Role }>;
+  let users: Record<Role, Awaited<ReturnType<typeof createUser>>>;
 
   beforeEach(async () => {
     users = {

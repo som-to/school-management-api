@@ -94,10 +94,10 @@ describe("tokens", () => {
     const expired = jwt.sign(claims, process.env.JWT_SECRET!, { expiresIn: -10 });
     const forged = jwt.sign(claims, "some-other-secret");
 
-    for (const token of [expired, forged, signRefreshToken({ sub: user.id }), "nonsense"]) {
+    for (const token of [expired, forged, signRefreshToken(user), "nonsense"]) {
       expect((await profileWith(token)).status).toBe(401);
     }
-    expect((await profileWith(signAccessToken({ sub: user.id, role: "student" }))).status).toBe(200);
+    expect((await profileWith(signAccessToken(user))).status).toBe(200);
   });
 
   it("swaps a refresh token for new tokens", async () => {
@@ -131,6 +131,48 @@ describe("passwords and email checks", () => {
     await as(user).post("/auth/change-password", { currentPassword: PASSWORD, newPassword });
     expect(await canLogIn(user.email, newPassword)).toBe(true);
     expect(await canLogIn(user.email, PASSWORD)).toBe(false);
+  });
+
+  describe("logging out other devices", () => {
+    const logIn = async (email: string) =>
+      (await anyone.post("/auth/login", { email, password: PASSWORD })).body.data as { accessToken: string; refreshToken: string };
+    const works = async ({ accessToken, refreshToken }: { accessToken: string; refreshToken: string }) => {
+      const profile = await request(app).get("/api/auth/profile").set("Authorization", `Bearer ${accessToken}`);
+      const refresh = await anyone.post("/auth/refresh-token", { refreshToken });
+      return [profile.status, refresh.status];
+    };
+
+    it("happens after a password change, but this device stays logged in", async () => {
+      const user = await createUser("student");
+      const phone = await logIn(user.email);
+      const res = await as(user).post("/auth/change-password", { currentPassword: PASSWORD, newPassword });
+      expect(await works(phone)).toEqual([401, 401]);
+      expect(await works(res.body.data)).toEqual([200, 200]);
+    });
+
+    it("happens after a password reset", async () => {
+      const user = await createUser("student");
+      const phone = await logIn(user.email);
+      await anyone.post("/auth/forgot-password", { email: user.email });
+      const token = (await findUser(user.email)).passwordResetToken!;
+      await anyone.post("/auth/reset-password", { token, password: newPassword });
+      expect(await works(phone)).toEqual([401, 401]);
+    });
+
+    it("does not happen when the current password was wrong", async () => {
+      const user = await createUser("student");
+      const phone = await logIn(user.email);
+      await as(user).post("/auth/change-password", { currentPassword: "wrong", newPassword });
+      expect(await works(phone)).toEqual([200, 200]);
+    });
+
+    it("also covers a refresh token that was saved in the middle of the change", async () => {
+      const user = await createUser("student");
+      const phone = await logIn(user.email);
+      await as(user).post("/auth/change-password", { currentPassword: PASSWORD, newPassword });
+      await db.update(users).set({ refreshToken: phone.refreshToken }).where(eq(users.id, user.id));
+      expect(await works(phone)).toEqual([401, 401]);
+    });
   });
 
   it("resets a forgotten password once per link", async () => {

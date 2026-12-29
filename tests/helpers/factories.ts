@@ -79,10 +79,10 @@ export async function createAnnouncement(overrides: Partial<typeof announcements
 type Method = "get" | "post" | "put" | "patch" | "delete";
 
 /** Sends requests logged in as the given user, or logged out when there is none. */
-export function as(user?: { id: string; role: Role }) {
+export function as(user?: Parameters<typeof signAccessToken>[0]) {
   const send = (method: Method) => (path: string, body?: object) => {
     const req = request(app)[method](`/api${path}`);
-    if (user) req.set("Authorization", `Bearer ${signAccessToken({ sub: user.id, role: user.role })}`);
+    if (user) req.set("Authorization", `Bearer ${signAccessToken(user)}`);
     return body ? req.send(body) : req;
   };
   return { get: send("get"), post: send("post"), put: send("put"), patch: send("patch"), delete: send("delete") };
