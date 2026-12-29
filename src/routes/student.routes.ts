@@ -7,12 +7,15 @@ const router = Router();
 router.use(authenticate);
 router.use(requireRole("admin", "teacher"));
 
+// Teachers can look, only admins can change.
+const adminOnly = requireRole("admin");
+
 router.get("/statistics", studentController.statistics);
 router.get("/class/:classId", studentController.byClass);
 router.get("/", studentController.list);
 router.get("/:id", studentController.get);
-router.post("/", studentController.create);
-router.put("/:id", studentController.update);
-router.delete("/:id", studentController.remove);
+router.post("/", adminOnly, studentController.create);
+router.put("/:id", adminOnly, studentController.update);
+router.delete("/:id", adminOnly, studentController.remove);
 
 export default router;

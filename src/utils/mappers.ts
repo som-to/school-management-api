@@ -1,4 +1,5 @@
 import type { users, students, teachers, classes, grades, attendance, fees, announcements } from "../models/schema.js";
+import { shownStatus } from "./accountStatus.js";
 
 type UserRow = typeof users.$inferSelect;
 type StudentRow = typeof students.$inferSelect;
@@ -65,7 +66,7 @@ export function toStudentDto(row: StudentRow & { user: UserRow; currentClass?: C
 
     address: row.user.address,
 
-    status: row.isActive ? "active" : "inactive",
+    status: shownStatus(row.isActive, row.user.status),
     avatarUrl: row.user.avatar,
 
     createdAt: row.createdAt.toISOString(),
@@ -100,7 +101,7 @@ export function toTeacherDto(row: TeacherRow & { user: UserRow }) {
     emergencyContactPhone: row.emergencyContactPhone,
     bio: row.bio,
 
-    status: row.isActive ? "active" : "inactive",
+    status: shownStatus(row.isActive, row.user.status),
     avatarUrl: row.user.avatar,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

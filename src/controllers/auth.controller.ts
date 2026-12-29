@@ -5,9 +5,10 @@ import { db } from "../config/db.js";
 import { users } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess } from "../utils/apiResponse.js";
+import { isBlocked } from "../utils/accountStatus.js";
 import { ApiError } from "../utils/ApiError.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../utils/jwt.js";
+import { matchesPassword, signAccessToken, signRefreshToken, verifyRefreshToken } from "../utils/jwt.js";
 import { toUserDto } from "../utils/mappers.js";
 import { emailService } from "../utils/emailService.js";
 import {
@@ -24,10 +25,10 @@ import {
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
-async function issueTokens(userId: string, role: "admin" | "teacher" | "student" | "parent") {
-  const accessToken = signAccessToken({ sub: userId, role });
-  const refreshToken = signRefreshToken({ sub: userId });
-  await db.update(users).set({ refreshToken, lastLogin: new Date() }).where(eq(users.id, userId));
+async function issueTokens(user: Pick<typeof users.$inferSelect, "id" | "role" | "password">) {
+  const accessToken = signAccessToken(user);
+  const refreshToken = signRefreshToken(user);
+  await db.update(users).set({ refreshToken, lastLogin: new Date() }).where(eq(users.id, user.id));
   return { accessToken, refreshToken };
 }
 
@@ -55,13 +56,13 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     throw ApiError.unauthorized("Invalid email or password");
   }
 
-  if (user.status === "suspended" || user.status === "inactive") {
+  if (isBlocked(user.status)) {
     throw ApiError.forbidden(`Account is ${user.status}`);
   }
 
   await db.update(users).set({ failedLoginAttempts: "0", lockUntil: null }).where(eq(users.id, user.id));
 
-  const tokens = await issueTokens(user.id, user.role);
+  const tokens = await issueTokens(user);
   const [fresh] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
 
   return sendSuccess(res, { ...tokens, user: toUserDto(fresh) }, { message: "Login successful" });
@@ -111,19 +112,21 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
 export const refreshTokenHandler = asyncHandler(async (req: Request, res: Response) => {
   const { refreshToken } = refreshSchema.parse(req.body);
 
-  let sub: string;
+  let claims: ReturnType<typeof verifyRefreshToken>;
   try {
-    ({ sub } = verifyRefreshToken(refreshToken));
+    claims = verifyRefreshToken(refreshToken);
   } catch {
     throw ApiError.unauthorized("Invalid or expired refresh token");
   }
 
-  const [user] = await db.select().from(users).where(eq(users.id, sub)).limit(1);
-  if (!user || user.refreshToken !== refreshToken) {
+  const [user] = await db.select().from(users).where(eq(users.id, claims.sub)).limit(1);
+  if (!user || user.refreshToken !== refreshToken || !matchesPassword(claims, user.password)) {
     throw ApiError.unauthorized("Refresh token has been revoked");
   }
 
-  const tokens = await issueTokens(user.id, user.role);
+  if (isBlocked(user.status)) throw ApiError.unauthorized("This account can no longer be used");
+
+  const tokens = await issueTokens(user);
   return sendSuccess(res, tokens, { message: "Token refreshed" });
 });
 
@@ -154,7 +157,9 @@ export const changePassword = asyncHandler(async (req: Request, res: Response) =
 
   const hashed = await hashPassword(newPassword);
   await db.update(users).set({ password: hashed, updatedAt: new Date() }).where(eq(users.id, user.id));
-  return sendSuccess(res, null, { message: "Password changed successfully" });
+  // Every older token stops working, so give this device new ones to stay logged in.
+  const tokens = await issueTokens({ ...user, password: hashed });
+  return sendSuccess(res, tokens, { message: "Password changed successfully" });
 });
 
 export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
@@ -184,7 +189,7 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
   const hashed = await hashPassword(password);
   await db
     .update(users)
-    .set({ password: hashed, passwordResetToken: null, passwordResetExpires: null, updatedAt: new Date() })
+    .set({ password: hashed, passwordResetToken: null, passwordResetExpires: null, refreshToken: null, updatedAt: new Date() })
     .where(eq(users.id, user.id));
   return sendSuccess(res, null, { message: "Password reset successfully" });
 });
