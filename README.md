@@ -82,9 +82,9 @@ All 53 are under `/api`. Send the access token as `Authorization: Bearer <token>
 | Path | Endpoints | Who can use it |
 |---|---|---|
 | `/auth` | 10 | Sign-up, login, logout, token refresh, password reset and email verification are public. Profile and password change need a login |
-| `/students` | 7 | Admins and teachers |
+| `/students` | 7 | Admins write. Admins and teachers read |
 | `/teachers` | 5 | Admins |
-| `/classes` | 5 | Admins and teachers |
+| `/classes` | 5 | Admins write. Admins and teachers read |
 | `/attendance` | 6 | Admins and teachers |
 | `/grades` | 6 | Admins and teachers write. Students read their own |
 | `/fees` | 7 | Admins manage. Students read their own |
@@ -120,7 +120,6 @@ drizzle/         SQL that creates the database
 ## Known gaps
 
 - Parents see no grades or fees, because the database does not link a parent to a student yet.
-- The API lets teachers add, edit and delete students and classes, although the web app only shows those buttons to admins.
 - Tables exist for exams, timetables, subjects, enrolments and audit logs, but they have no endpoints of their own.
 
 ## Author
