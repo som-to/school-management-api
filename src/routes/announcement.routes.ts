@@ -1,16 +1,18 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/auth.js";
+import { authenticate, requireRole } from "../middleware/auth.js";
 import * as announcementController from "../controllers/announcement.controller.js";
 
 const router = Router();
 
 router.use(authenticate);
 
+const staffOnly = requireRole("admin", "teacher");
+
 router.get("/", announcementController.list);
 router.get("/:id", announcementController.get);
-router.post("/", announcementController.create);
-router.put("/:id", announcementController.update);
-router.patch("/:id/publish", announcementController.publish);
-router.delete("/:id", announcementController.remove);
+router.post("/", staffOnly, announcementController.create);
+router.put("/:id", staffOnly, announcementController.update);
+router.patch("/:id/publish", staffOnly, announcementController.publish);
+router.delete("/:id", staffOnly, announcementController.remove);
 
 export default router;

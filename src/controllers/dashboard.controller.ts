@@ -5,7 +5,7 @@ import { attendance, classes, fees, students, teachers } from "../models/schema.
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess } from "../utils/apiResponse.js";
 
-export const overview = asyncHandler(async (_req: Request, res: Response) => {
+export const overview = asyncHandler(async (req: Request, res: Response) => {
   const [[studentRow], [teacherRow], [classRow], [feeRow], attendanceRows] = await Promise.all([
     db.select({ count: sql<number>`count(*) filter (where ${students.isActive} = true)::int` }).from(students),
     db.select({ count: sql<number>`count(*) filter (where ${teachers.isActive} = true)::int` }).from(teachers),
@@ -34,14 +34,17 @@ export const overview = asyncHandler(async (_req: Request, res: Response) => {
     totalStudents: studentRow?.count ?? 0,
     totalTeachers: teacherRow?.count ?? 0,
     activeClasses: classRow?.count ?? 0,
-    feesCollected: feeRow?.collected ?? 0,
-    feesPending: feeRow?.pending ?? 0,
-    feesOverdue: feeRow?.overdue ?? 0,
     attendanceWeekly: attendanceRows,
-    feeBreakdown: {
-      collected: feeRow?.collected ?? 0,
-      pending: feeRow?.pending ?? 0,
-      overdue: feeRow?.overdue ?? 0,
-    },
+    // The school's money totals are only for admins.
+    ...(req.user!.role === "admin" && {
+      feesCollected: feeRow?.collected ?? 0,
+      feesPending: feeRow?.pending ?? 0,
+      feesOverdue: feeRow?.overdue ?? 0,
+      feeBreakdown: {
+        collected: feeRow?.collected ?? 0,
+        pending: feeRow?.pending ?? 0,
+        overdue: feeRow?.overdue ?? 0,
+      },
+    }),
   });
 });

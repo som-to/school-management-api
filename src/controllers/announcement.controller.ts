@@ -17,6 +17,10 @@ function announcementSelect() {
     .leftJoin(users, eq(announcements.publishedBy, users.id));
 }
 
+function isStaff(req: Request) {
+  return req.user!.role === "admin" || req.user!.role === "teacher";
+}
+
 function toDto(row: {
   announcement: typeof announcements.$inferSelect;
   targetClass: typeof classes.$inferSelect | null;
@@ -28,8 +32,9 @@ function toDto(row: {
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const { page, limit, offset, status } = parseListQuery(req);
   const clauses = [];
-  if (status === "published") clauses.push(eq(announcements.isPublished, true));
-  if (status === "draft") clauses.push(eq(announcements.isPublished, false));
+  // Drafts are only for staff.
+  if (status === "published" || !isStaff(req)) clauses.push(eq(announcements.isPublished, true));
+  else if (status === "draft") clauses.push(eq(announcements.isPublished, false));
   const where = clauses.length ? and(...clauses) : undefined;
 
   const [rows, [{ count }]] = await Promise.all([
@@ -42,7 +47,7 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
 
 export const get = asyncHandler(async (req: Request, res: Response) => {
   const [row] = await announcementSelect().where(eq(announcements.id, req.params.id)).limit(1);
-  if (!row) throw ApiError.notFound("Announcement not found");
+  if (!row || (!row.announcement.isPublished && !isStaff(req))) throw ApiError.notFound("Announcement not found");
   return sendSuccess(res, toDto(row));
 });
 

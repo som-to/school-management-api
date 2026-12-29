@@ -10,7 +10,9 @@ export const registerSchema = z.object({
   lastName: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  role: z.enum(["admin", "teacher", "student", "parent"]),
+  // Sign-up is public, so staff roles are not allowed here. Admins create teachers;
+  // `npm run create-admin` creates admins.
+  role: z.enum(["student", "parent"]),
   phone: z.string().optional(),
 });
 
