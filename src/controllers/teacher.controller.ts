@@ -2,9 +2,10 @@ import type { Request, Response } from "express";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { teachers, users } from "../models/schema.js";
+import { announcements, teachers, users } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess, buildPaginationMeta } from "../utils/apiResponse.js";
+import { accountStatusFor, shownStatus } from "../utils/accountStatus.js";
 import { ApiError } from "../utils/ApiError.js";
 import { parseListQuery } from "../utils/pagination.js";
 import { toTeacherDto } from "../utils/mappers.js";
@@ -92,7 +93,7 @@ export const create = asyncHandler(async (req: Request, res: Response) => {
         phone: payload.phone,
         password: hashed,
         role: "teacher",
-        status: "active",
+        status: accountStatusFor(payload.status),
       })
       .returning();
 
@@ -135,6 +136,13 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
 
   await db.transaction(async (tx) => {
     const userUpdates: Record<string, unknown> = {};
+    if (payload.status !== undefined) {
+      // The edit form always sends a status, so only touch the login when it really changed.
+      const [account] = await tx.select({ status: users.status }).from(users).where(eq(users.id, existing.userId));
+      if (payload.status !== shownStatus(existing.isActive, account.status)) {
+        userUpdates.status = accountStatusFor(payload.status);
+      }
+    }
     if (payload.firstName !== undefined) userUpdates.firstName = payload.firstName;
     if (payload.lastName !== undefined) userUpdates.lastName = payload.lastName;
     if (payload.phone !== undefined) userUpdates.phone = payload.phone;
@@ -175,6 +183,11 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
 export const remove = asyncHandler(async (req: Request, res: Response) => {
   const [existing] = await db.select().from(teachers).where(eq(teachers.id, req.params.id)).limit(1);
   if (!existing) throw ApiError.notFound("Teacher not found");
-  await db.delete(teachers).where(eq(teachers.id, existing.id));
+  await db.transaction(async (tx) => {
+    // Keep what they announced, but without an author.
+    await tx.update(announcements).set({ publishedBy: null }).where(eq(announcements.publishedBy, existing.userId));
+    // Deleting the login also deletes the teacher record that belongs to it.
+    await tx.delete(users).where(eq(users.id, existing.userId));
+  });
   return sendSuccess(res, null, { message: "Teacher removed" });
 });

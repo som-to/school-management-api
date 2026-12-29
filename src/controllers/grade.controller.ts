@@ -10,15 +10,20 @@ import { parseListQuery } from "../utils/pagination.js";
 import { toGradeDto } from "../utils/mappers.js";
 import { createGradeSchema, updateGradeSchema } from "../validators/grade.validators.js";
 
+// Keep this the same as GRADING_SCALE in the web app (src/lib/constants.ts).
 function letterGrade(percentage: number): { grade: string; gradePoint: number } {
-  if (percentage >= 90) return { grade: "A+", gradePoint: 4.3 };
+  if (percentage >= 90) return { grade: "A+", gradePoint: 4.0 };
   if (percentage >= 80) return { grade: "A", gradePoint: 4.0 };
-  if (percentage >= 70) return { grade: "B+", gradePoint: 3.3 };
+  if (percentage >= 70) return { grade: "B+", gradePoint: 3.5 };
   if (percentage >= 60) return { grade: "B", gradePoint: 3.0 };
-  if (percentage >= 50) return { grade: "C+", gradePoint: 2.3 };
-  if (percentage >= 40) return { grade: "C", gradePoint: 2.0 };
-  if (percentage >= 35) return { grade: "D", gradePoint: 1.0 };
+  if (percentage >= 55) return { grade: "C+", gradePoint: 2.5 };
+  if (percentage >= 50) return { grade: "C", gradePoint: 2.0 };
+  if (percentage >= 40) return { grade: "D", gradePoint: 1.0 };
   return { grade: "F", gradePoint: 0.0 };
+}
+
+function assertMarksFit(marksObtained: number, totalMarks: number) {
+  if (marksObtained > totalMarks) throw ApiError.badRequest("Marks obtained can't be more than the total marks");
 }
 
 function slugCode(name: string) {
@@ -99,6 +104,7 @@ async function fetchGradeDto(id: string) {
 
 export const add = asyncHandler(async (req: Request, res: Response) => {
   const payload = createGradeSchema.parse(req.body);
+  assertMarksFit(payload.marksObtained, payload.totalMarks);
   const percentage = Math.round((payload.marksObtained / payload.totalMarks) * 10000) / 100;
   const { grade, gradePoint } = letterGrade(percentage);
 
@@ -218,6 +224,7 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
     const marksObtained = payload.marksObtained ?? Number(existing.marksObtained ?? 0);
     const totalMarks = payload.totalMarks ?? Number(existing.totalMarks ?? 100);
     if (payload.marksObtained !== undefined || payload.totalMarks !== undefined) {
+      assertMarksFit(marksObtained, totalMarks);
       const percentage = Math.round((marksObtained / totalMarks) * 10000) / 100;
       const { grade, gradePoint } = letterGrade(percentage);
       updates.marksObtained = String(marksObtained);

@@ -5,6 +5,7 @@ import { db } from "../config/db.js";
 import { users } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess } from "../utils/apiResponse.js";
+import { isBlocked } from "../utils/accountStatus.js";
 import { ApiError } from "../utils/ApiError.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../utils/jwt.js";
@@ -55,7 +56,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     throw ApiError.unauthorized("Invalid email or password");
   }
 
-  if (user.status === "suspended" || user.status === "inactive") {
+  if (isBlocked(user.status)) {
     throw ApiError.forbidden(`Account is ${user.status}`);
   }
 
@@ -122,6 +123,8 @@ export const refreshTokenHandler = asyncHandler(async (req: Request, res: Respon
   if (!user || user.refreshToken !== refreshToken) {
     throw ApiError.unauthorized("Refresh token has been revoked");
   }
+
+  if (isBlocked(user.status)) throw ApiError.unauthorized("This account can no longer be used");
 
   const tokens = await issueTokens(user.id, user.role);
   return sendSuccess(res, tokens, { message: "Token refreshed" });

@@ -20,6 +20,9 @@ const ROUTES: [Method, string, Role[]][] = [
   ["get", "/students/statistics", STAFF],
   ["get", `/students/class/${ID}`, STAFF],
   ["get", `/students/${ID}`, STAFF],
+  ["post", "/students", ADMIN],
+  ["put", `/students/${ID}`, ADMIN],
+  ["delete", `/students/${ID}`, ADMIN],
 
   ["get", "/teachers", ADMIN],
   ["get", `/teachers/${ID}`, ADMIN],
@@ -29,6 +32,9 @@ const ROUTES: [Method, string, Role[]][] = [
 
   ["get", "/classes", STAFF],
   ["get", `/classes/${ID}`, STAFF],
+  ["post", "/classes", ADMIN],
+  ["put", `/classes/${ID}`, ADMIN],
+  ["delete", `/classes/${ID}`, ADMIN],
 
   ["get", "/attendance", STAFF],
   ["post", "/attendance", STAFF],
@@ -57,17 +63,6 @@ const ROUTES: [Method, string, Role[]][] = [
   ["delete", `/announcements/${ID}`, STAFF],
 ];
 
-// The app shows teachers a read-only view of students and classes, but the API
-// lets them make changes. Until that is settled, only check who is always refused.
-const STAFF_CHANGES: [Method, string][] = [
-  ["post", "/students"],
-  ["put", `/students/${ID}`],
-  ["delete", `/students/${ID}`],
-  ["post", "/classes"],
-  ["put", `/classes/${ID}`],
-  ["delete", `/classes/${ID}`],
-];
-
 describe("who can use each route", () => {
   let users: Record<Role, { id: string; role: Role }>;
 
@@ -92,12 +87,5 @@ describe("who can use each route", () => {
         expect(status, role).toBe(403);
       }
     }
-  });
-
-  it.each(STAFF_CHANGES)("%s %s", async (method, path) => {
-    expect((await anyone[method](path)).status, "logged out").toBe(401);
-    expect((await as(users.student)[method](path)).status, "student").toBe(403);
-    expect((await as(users.parent)[method](path)).status, "parent").toBe(403);
-    expect([400, 404], "admin").toContain((await as(users.admin)[method](path)).status);
   });
 });

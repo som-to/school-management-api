@@ -91,34 +91,41 @@ export const create = asyncHandler(async (req: Request, res: Response) => {
 
 export const recordPayment = asyncHandler(async (req: Request, res: Response) => {
   const payload = recordPaymentSchema.parse(req.body);
-  const [existing] = await db.select().from(fees).where(eq(fees.id, req.params.feeId)).limit(1);
-  if (!existing) throw ApiError.notFound("Fee not found");
-
-  const amountPaid = Number(existing.amountPaid ?? 0) + payload.amount;
-  const totalAmount = Number(existing.totalAmount);
-  const balance = Math.max(0, Math.round((totalAmount - amountPaid) * 100) / 100);
-  const status = balance <= 0 ? "paid" : "partial";
   const receiptNumber = `RCPT-${Date.now().toString(36).toUpperCase()}`;
 
-  await db
-    .update(fees)
-    .set({
-      amountPaid: String(amountPaid),
-      balance: String(balance),
-      status,
-      paidDate: new Date(),
-      receiptNumber,
-      paymentMode: payload.paymentMode,
-      transactionId: payload.transactionId,
-      updatedAt: new Date(),
-    })
-    .where(eq(fees.id, existing.id));
+  const feeId = await db.transaction(async (tx) => {
+    // Lock the fee so two payments at the same moment can't both use the old balance.
+    const [existing] = await tx.select().from(fees).where(eq(fees.id, req.params.feeId)).limit(1).for("update");
+    if (!existing) throw ApiError.notFound("Fee not found");
+    if (payload.amount > Number(existing.balance)) {
+      throw ApiError.badRequest(`Payment can't be more than the balance of ${existing.balance}`);
+    }
+
+    const amountPaid = Number(existing.amountPaid ?? 0) + payload.amount;
+    const totalAmount = Number(existing.totalAmount);
+    const balance = Math.max(0, Math.round((totalAmount - amountPaid) * 100) / 100);
+
+    await tx
+      .update(fees)
+      .set({
+        amountPaid: String(amountPaid),
+        balance: String(balance),
+        status: balance <= 0 ? "paid" : "partial",
+        paidDate: new Date(),
+        receiptNumber,
+        paymentMode: payload.paymentMode,
+        transactionId: payload.transactionId,
+        updatedAt: new Date(),
+      })
+      .where(eq(fees.id, existing.id));
+    return existing.id;
+  });
 
   return sendSuccess(
     res,
     {
       id: randomUUID(),
-      feeId: existing.id,
+      feeId,
       amount: payload.amount,
       paymentMode: payload.paymentMode,
       transactionId: payload.transactionId ?? null,

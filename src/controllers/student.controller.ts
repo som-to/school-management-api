@@ -5,6 +5,7 @@ import { db } from "../config/db.js";
 import { students, users, classes } from "../models/schema.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { sendSuccess, buildPaginationMeta } from "../utils/apiResponse.js";
+import { accountStatusFor, shownStatus } from "../utils/accountStatus.js";
 import { ApiError } from "../utils/ApiError.js";
 import { parseListQuery } from "../utils/pagination.js";
 import { toStudentDto } from "../utils/mappers.js";
@@ -98,7 +99,7 @@ export const create = asyncHandler(async (req: Request, res: Response) => {
         phone: payload.phone,
         password: hashed,
         role: "student",
-        status: "active",
+        status: accountStatusFor(payload.status),
         gender: payload.gender ?? undefined,
         dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : undefined,
         address: payload.address,
@@ -158,6 +159,13 @@ export const update = asyncHandler(async (req: Request, res: Response) => {
 
   await db.transaction(async (tx) => {
     const userUpdates: Record<string, unknown> = {};
+    if (payload.status !== undefined) {
+      // The edit form always sends a status, so only touch the login when it really changed.
+      const [account] = await tx.select({ status: users.status }).from(users).where(eq(users.id, existing.userId));
+      if (payload.status !== shownStatus(existing.isActive, account.status)) {
+        userUpdates.status = accountStatusFor(payload.status);
+      }
+    }
     if (payload.firstName !== undefined) userUpdates.firstName = payload.firstName;
     if (payload.lastName !== undefined) userUpdates.lastName = payload.lastName;
     if (payload.phone !== undefined) userUpdates.phone = payload.phone;
@@ -230,13 +238,16 @@ export const remove = asyncHandler(async (req: Request, res: Response) => {
   const [existing] = await db.select().from(students).where(eq(students.id, req.params.id)).limit(1);
   if (!existing) throw ApiError.notFound("Student not found");
 
-  await db.delete(students).where(eq(students.id, existing.id));
-  if (existing.currentClassId) {
-    await db
-      .update(classes)
-      .set({ currentStrength: sql`greatest(${classes.currentStrength} - 1, 0)` })
-      .where(eq(classes.id, existing.currentClassId));
-  }
+  await db.transaction(async (tx) => {
+    // Deleting the login also deletes the student record that belongs to it.
+    await tx.delete(users).where(eq(users.id, existing.userId));
+    if (existing.currentClassId) {
+      await tx
+        .update(classes)
+        .set({ currentStrength: sql`greatest(${classes.currentStrength} - 1, 0)` })
+        .where(eq(classes.id, existing.currentClassId));
+    }
+  });
   return sendSuccess(res, null, { message: "Student removed" });
 });
 

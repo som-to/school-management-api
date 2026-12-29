@@ -45,6 +45,20 @@ describe("creating fees and recording payments", () => {
     expect((await as(admin).post(`/fees/${fee.id}/pay`, { amount, paymentMode: "cash" })).status).toBe(400);
   });
 
+  it("refuses a payment above the balance and leaves the fee alone", async () => {
+    const admin = await createUser("admin");
+    const { student } = await createStudent();
+    const fee = await createFee(student.id);
+    const pay = (amount: number) => as(admin).post(`/fees/${fee.id}/pay`, { amount, paymentMode: "cash" });
+
+    expect((await pay(50000.01)).status).toBe(400);
+    expect((await as(admin).get(`/fees/${fee.id}`)).body.data).toMatchObject({ paidAmount: 0, status: "pending" });
+
+    // Sent together, only one of these fits in the balance.
+    const statuses = (await Promise.all([pay(30000), pay(30000)])).map((res) => res.status);
+    expect(statuses.sort()).toEqual([201, 400]);
+  });
+
   it("answers 404 when paying a fee that does not exist", async () => {
     const admin = await createUser("admin");
     const res = await as(admin).post(`/fees/${MISSING_ID}/pay`, { amount: 100, paymentMode: "cash" });

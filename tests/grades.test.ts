@@ -19,10 +19,12 @@ describe("recording grades", () => {
     [80, "A"],
     [70, "B+"],
     [60, "B"],
-    [50, "C+"],
-    [40, "C"],
-    [35, "D"],
-    [34.9, "F"],
+    [55, "C+"],
+    [54.9, "C"],
+    [50, "C"],
+    [49.9, "D"],
+    [40, "D"],
+    [39.9, "F"],
     [0, "F"],
   ])("gives %d%% the grade %s", async (marks, grade) => {
     const teacher = await createUser("teacher");
@@ -45,6 +47,18 @@ describe("recording grades", () => {
     const { id } = (await as(teacher).post("/grades", result(student.id, 45))).body.data;
     const res = await as(teacher).put(`/grades/${id}`, { marksObtained: 85 });
     expect(res.body.data).toMatchObject({ marksObtained: 85, percentage: 85, grade: "A", examType: "Mid-Term Exam" });
+  });
+
+  it("refuses marks above the total", async () => {
+    const teacher = await createUser("teacher");
+    const { student } = await createStudent();
+    expect((await as(teacher).post("/grades", result(student.id, 150))).status).toBe(400);
+
+    const { id } = (await as(teacher).post("/grades", result(student.id, 100))).body.data;
+    expect((await as(teacher).put(`/grades/${id}`, { marksObtained: 101 })).status).toBe(400);
+    expect((await as(teacher).put(`/grades/${id}`, { totalMarks: 99 })).status).toBe(400);
+    const saved = await as(teacher).get(`/grades/student/${student.id}`);
+    expect(saved.body.data).toMatchObject([{ marksObtained: 100, totalMarks: 100, grade: "A+" }]);
   });
 
   it("averages grade points into a GPA", async () => {
