@@ -189,7 +189,16 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
   const hashed = await hashPassword(password);
   await db
     .update(users)
-    .set({ password: hashed, passwordResetToken: null, passwordResetExpires: null, refreshToken: null, updatedAt: new Date() })
+    .set({
+      password: hashed,
+      passwordResetToken: null,
+      passwordResetExpires: null,
+      refreshToken: null,
+      // The reset link proves who this is, so wrong guesses at the old password no longer count.
+      failedLoginAttempts: "0",
+      lockUntil: null,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, user.id));
   return sendSuccess(res, null, { message: "Password reset successfully" });
 });
