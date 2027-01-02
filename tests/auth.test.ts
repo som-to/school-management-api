@@ -185,6 +185,17 @@ describe("passwords and email checks", () => {
     expect((await anyone.post("/auth/reset-password", { token, password: "Another-Pass-1" })).status).toBe(400);
   });
 
+  it("unlocks a locked account when its password is reset", async () => {
+    const user = await createUser("student", {
+      failedLoginAttempts: "5",
+      lockUntil: new Date(Date.now() + 60_000),
+      passwordResetToken: "fresh",
+      passwordResetExpires: new Date(Date.now() + 60_000),
+    });
+    await anyone.post("/auth/reset-password", { token: "fresh", password: newPassword });
+    expect((await anyone.post("/auth/login", { email: user.email, password: newPassword })).status).toBe(200);
+  });
+
   it("refuses an expired reset link", async () => {
     await createUser("student", { passwordResetToken: "old", passwordResetExpires: new Date(Date.now() - 1000) });
     expect((await anyone.post("/auth/reset-password", { token: "old", password: newPassword })).status).toBe(400);
