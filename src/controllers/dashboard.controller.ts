@@ -14,6 +14,8 @@ export const overview = asyncHandler(async (req: Request, res: Response) => {
       .select({
         collected: sql<number>`coalesce(sum(${fees.amountPaid}), 0)::float`,
         pending: sql<number>`coalesce(sum(${fees.balance}) filter (where ${fees.status} in ('pending','partial')), 0)::float`,
+        // Unpaid but not late yet, so the chart doesn't count late fees twice.
+        notYetDue: sql<number>`coalesce(sum(${fees.balance}) filter (where ${fees.status} in ('pending','partial') and ${fees.dueDate} >= now()), 0)::float`,
         overdue: sql<number>`coalesce(sum(${fees.balance}) filter (where ${fees.status} != 'paid' and ${fees.status} != 'waived' and ${fees.dueDate} < now()), 0)::float`,
       })
       .from(fees),
@@ -42,7 +44,7 @@ export const overview = asyncHandler(async (req: Request, res: Response) => {
       feesOverdue: feeRow?.overdue ?? 0,
       feeBreakdown: {
         collected: feeRow?.collected ?? 0,
-        pending: feeRow?.pending ?? 0,
+        pending: feeRow?.notYetDue ?? 0,
         overdue: feeRow?.overdue ?? 0,
       },
     }),

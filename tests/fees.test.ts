@@ -120,6 +120,16 @@ describe("fee totals", () => {
     expect(overdue.body.data.map((fee: { id: string }) => fee.id)).toEqual([late.id]);
   });
 
+  it("counts each fee once in the dashboard chart", async () => {
+    const admin = await createUser("admin");
+    const { student } = await createStudent();
+    await createFee(student.id, { status: "partial", amountPaid: "10000", balance: "40000" });
+    await createFee(student.id, { dueDate: new Date("2020-01-01") });
+
+    const { data } = (await as(admin).get("/dashboard/stats")).body;
+    expect(data.feeBreakdown).toEqual({ collected: 10000, pending: 40000, overdue: 50000 });
+  });
+
   it("shows money on the dashboard to admins only", async () => {
     const { student, user } = await createStudent();
     await createFee(student.id);
